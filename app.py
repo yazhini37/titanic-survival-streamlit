@@ -1,14 +1,34 @@
+import os
 import joblib
 import pandas as pd
+import seaborn as sns
 import streamlit as st
+from sklearn.model_selection import train_test_split
+from sklearn.tree import DecisionTreeClassifier
 
 st.set_page_config(page_title="Titanic Survival Predictor", page_icon="🚢", layout="centered")
 
 FEATURES = ["pclass", "sex", "age", "fare", "family_size"]
+MODEL_PATH = "titanic_dt_model.joblib"
 
 @st.cache_resource
 def load_model():
-    return joblib.load("model.joblib")
+    if not os.path.exists(MODEL_PATH):
+        raw_df = sns.load_dataset("titanic")
+        df = raw_df[["survived", "pclass", "sex", "age", "fare", "sibsp", "parch"]].copy()
+        df["age"] = df["age"].fillna(df.groupby(["pclass", "sex"])["age"].transform("median"))
+        df["family_size"] = df["sibsp"] + df["parch"] + 1
+        df["sex"] = (df["sex"] == "female").astype(int)
+
+        X = df[FEATURES]
+        y = df["survived"]
+        X_train, _, y_train, _ = train_test_split(X, y, test_size=0.20, random_state=42, stratify=y)
+
+        clf = DecisionTreeClassifier(max_depth=3, random_state=42)
+        clf.fit(X_train, y_train)
+        joblib.dump(clf, MODEL_PATH)
+
+    return joblib.load(MODEL_PATH)
 
 st.title("🚢 Titanic Survival Prediction App")
 st.write("Adjust passenger details below to estimate survival probability using our trained Decision Tree classifier.")
@@ -30,7 +50,7 @@ if st.button("Predict Survival Chance", type="primary"):
     try:
         model = load_model()
     except FileNotFoundError:
-        st.error("Model file ('model.joblib') is missing. Please ensure it is uploaded to the repository.")
+        st.error("Model file is missing. Please check your setup.")
         st.stop()
     except Exception as e:
         st.error(f"Unexpected error loading model: {e}")
